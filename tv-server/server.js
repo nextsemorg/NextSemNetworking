@@ -5,8 +5,11 @@ const os = require('os');
 
 const PORT = Number(process.env.PORT || 4567);
 const COURSE_ROOT = process.env.COURSE_DIR || 'D:\\02_Study_Courses_Notes\\CBT Nuggets Cisco CCNA Certification Package';
+const MY_VIDEOS_DIR = process.env.VIDEOS_DIR || 'D:\\Videos';
+const TV_IP = process.env.TV_IP || '192.168.29.197';
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const PROGRESS_FILE = path.join(__dirname, 'watch-progress.json');
+const VIDEO_EXTS = new Set(['.mp4', '.mkv', '.avi', '.mov', '.webm', '.wmv']);
 
 const SEASONS = [
   {
@@ -67,9 +70,44 @@ function parseDataJs(season) {
   return items;
 }
 
+function scanMyVideos(dir, relBase = '', depth = 0) {
+  if (!fs.existsSync(dir) || depth > 3) return [];
+  const list = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    const rel = relBase ? `${relBase}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) {
+      list.push(...scanMyVideos(full, rel, depth + 1));
+    } else if (VIDEO_EXTS.has(path.extname(entry.name).toLowerCase())) {
+      const stat = fs.statSync(full);
+      const id = rel.replace(/[^\w.-]/g, '_');
+      list.push({
+        uid: `myvideos_${id}`,
+        id,
+        seasonId: 'myvideos',
+        seasonTitle: 'D:\\Videos',
+        episodeNumber: list.length + 1,
+        duration: '',
+        topic: relBase || 'My Videos',
+        title: entry.name.replace(/\.[^.]+$/, ''),
+        fullTitle: entry.name,
+        filename: rel,
+        sizeMB: Number((stat.size / (1024 * 1024)).toFixed(1)),
+        streamPath: `/stream/myvideos/${rel.split('/').map(encodeURIComponent).join('/')}`,
+        instructor: 'Local PC',
+        exam: 'D:\\Videos'
+      });
+    }
+  }
+  return list;
+}
+
 function buildCatalog() {
   const seasonsData = {};
   const allEpisodes = [];
+  const myVideos = scanMyVideos(MY_VIDEOS_DIR);
+  allEpisodes.push(...myVideos);
+
   for (const s of SEASONS) {
     const eps = parseDataJs(s);
     seasonsData[s.id] = eps;
@@ -77,6 +115,11 @@ function buildCatalog() {
   }
 
   const categories = [
+    {
+      id: 'myvideos',
+      title: 'My PC Videos (D:\\Videos)',
+      episodes: myVideos
+    },
     {
       id: 'icnd1',
       title: 'Season 1 • Cisco CCENT / ICND1 (640-822)',
@@ -157,7 +200,11 @@ const MIME_TYPES = {
   '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon',
   '.wmv': 'video/x-ms-wmv',
-  '.mp4': 'video/mp4'
+  '.mp4': 'video/mp4',
+  '.mkv': 'video/x-matroska',
+  '.avi': 'video/x-msvideo',
+  '.mov': 'video/quicktime',
+  '.webm': 'video/webm'
 };
 
 function sendJson(res, status, obj) {
@@ -260,6 +307,15 @@ const server = http.createServer((req, res) => {
   if (pathname.startsWith('/stream/')) {
     const parts = pathname.replace('/stream/', '').split('/');
     const seasonId = parts[0];
+    if (seasonId === 'myvideos') {
+      const rel = parts.slice(1).join('/');
+      const safeVideo = path.normalize(path.join(MY_VIDEOS_DIR, rel));
+      if (!safeVideo.startsWith(path.normalize(MY_VIDEOS_DIR))) {
+        res.writeHead(403);
+        return res.end('Forbidden');
+      }
+      return streamVideo(req, res, safeVideo);
+    }
     const filename = path.basename(parts.slice(1).join('/'));
     const season = SEASONS.find(s => s.id === seasonId);
     if (!season) {
