@@ -1,0 +1,307 @@
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const os = require('os');
+
+const PORT = Number(process.env.PORT || 4567);
+const COURSE_ROOT = process.env.COURSE_DIR || 'D:\\02_Study_Courses_Notes\\CBT Nuggets Cisco CCNA Certification Package';
+const PUBLIC_DIR = path.join(__dirname, 'public');
+const PROGRESS_FILE = path.join(__dirname, 'watch-progress.json');
+
+const SEASONS = [
+  {
+    id: 'icnd1',
+    title: 'Season 1: ICND1 / CCENT (640-822)',
+    shortTitle: 'ICND1 (640-822)',
+    dataJs: path.join(COURSE_ROOT, '640-822 ICND1', 'files', 'data.js'),
+    videoDir: path.join(COURSE_ROOT, '640-822 ICND1', 'files', 'videos', 'n700_822'),
+    assetsDir: path.join(COURSE_ROOT, '640-822 ICND1', 'files', 'assets'),
+    accent: '#04AA6D'
+  },
+  {
+    id: 'icnd2',
+    title: 'Season 2: ICND2 / CCNA (640-816)',
+    shortTitle: 'ICND2 (640-816)',
+    dataJs: path.join(COURSE_ROOT, '640-816 ICND2', 'files', 'data.js'),
+    videoDir: path.join(COURSE_ROOT, '640-816 ICND2', 'files', 'videos', 'n700_816'),
+    assetsDir: path.join(COURSE_ROOT, '640-816 ICND2', 'files', 'assets'),
+    accent: '#3b82f6'
+  }
+];
+
+function parseDataJs(season) {
+  if (!fs.existsSync(season.dataJs)) return [];
+  const raw = fs.readFileSync(season.dataJs, 'utf8');
+  const regex = /new\s+Video\(\s*'([^']+)'\s*,\s*'([^']+)'\s*,\s*'((?:\\'|[^'])*)'\s*\)/g;
+  const items = [];
+  let m;
+  let epNum = 1;
+  while ((m = regex.exec(raw)) !== null) {
+    const id = m[1];
+    const duration = m[2];
+    const title = m[3].replace(/\\'/g, "'");
+    const filename = `${id}.wmv`;
+    const filePath = path.join(season.videoDir, filename);
+    if (!fs.existsSync(filePath)) continue;
+    const stat = fs.statSync(filePath);
+    const colonIdx = title.indexOf(':');
+    const topic = colonIdx > 0 ? title.slice(0, colonIdx).trim() : (season.id === 'icnd1' ? 'CCENT' : 'CCNA');
+    const cleanTitle = colonIdx > 0 ? title.slice(colonIdx + 1).trim() : title;
+    items.push({
+      uid: `${season.id}_${id}`,
+      id,
+      seasonId: season.id,
+      seasonTitle: season.shortTitle,
+      episodeNumber: epNum++,
+      duration,
+      topic,
+      title: cleanTitle,
+      fullTitle: title,
+      filename,
+      sizeMB: Number((stat.size / (1024 * 1024)).toFixed(1)),
+      streamPath: `/stream/${season.id}/${encodeURIComponent(filename)}`,
+      instructor: 'Jeremy Cioara',
+      exam: season.id === 'icnd1' ? '640-822 ICND1' : '640-816 ICND2'
+    });
+  }
+  return items;
+}
+
+function buildCatalog() {
+  const seasonsData = {};
+  const allEpisodes = [];
+  for (const s of SEASONS) {
+    const eps = parseDataJs(s);
+    seasonsData[s.id] = eps;
+    allEpisodes.push(...eps);
+  }
+
+  const categories = [
+    {
+      id: 'icnd1',
+      title: 'Season 1 • Cisco CCENT / ICND1 (640-822)',
+      episodes: seasonsData.icnd1 || []
+    },
+    {
+      id: 'icnd2',
+      title: 'Season 2 • Cisco CCNA / ICND2 (640-816)',
+      episodes: seasonsData.icnd2 || []
+    },
+    {
+      id: 'tcpip_subnetting',
+      title: 'TCP/IP, Binary & Subnetting Mastery',
+      episodes: allEpisodes.filter(e => /TCP\/IP|Subnetting|Foundations/i.test(e.topic))
+    },
+    {
+      id: 'switching',
+      title: 'LAN Switching, VLANs, VTP & Spanning-Tree',
+      episodes: allEpisodes.filter(e => /LANs|Switch|Switching/i.test(e.topic))
+    },
+    {
+      id: 'routing_wan',
+      title: 'Routing, OSPF, EIGRP & WAN Technologies',
+      episodes: allEpisodes.filter(e => /Routing|WAN/i.test(e.topic))
+    },
+    {
+      id: 'security_nat_ipv6',
+      title: 'Security, ACLs, NAT, Wireless & IPv6',
+      episodes: allEpisodes.filter(e => /Security|Access-Lists|NAT|Wireless|IPv6|Management/i.test(e.topic))
+    }
+  ].filter(c => c.episodes.length > 0);
+
+  return {
+    courseTitle: 'Cisco CCNA Certification (640-822 & 640-816)',
+    brand: 'NextSem Networking TV',
+    totalEpisodes: allEpisodes.length,
+    categories,
+    episodes: allEpisodes
+  };
+}
+
+function readProgress() {
+  try {
+    if (fs.existsSync(PROGRESS_FILE)) {
+      return JSON.parse(fs.readFileSync(PROGRESS_FILE, 'utf8'));
+    }
+  } catch (_) {}
+  return {};
+}
+
+function writeProgress(data) {
+  try {
+    fs.writeFileSync(PROGRESS_FILE, JSON.stringify(data, null, 2), 'utf8');
+  } catch (_) {}
+}
+
+function getLocalIPs() {
+  const nets = os.networkInterfaces();
+  const ips = [];
+  for (const name of Object.keys(nets)) {
+    for (const net of nets[name]) {
+      if (net.family === 'IPv4' && !net.internal) {
+        ips.push({ name, address: net.address });
+      }
+    }
+  }
+  return ips;
+}
+
+const MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon',
+  '.wmv': 'video/x-ms-wmv',
+  '.mp4': 'video/mp4'
+};
+
+function sendJson(res, status, obj) {
+  const body = JSON.stringify(obj);
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type'
+  });
+  res.end(body);
+}
+
+function streamVideo(req, res, filePath) {
+  if (!fs.existsSync(filePath)) {
+    res.writeHead(404);
+    return res.end('Video not found');
+  }
+  const stat = fs.statSync(filePath);
+  const fileSize = stat.size;
+  const range = req.headers.range;
+  const ext = path.extname(filePath).toLowerCase();
+  const contentType = MIME_TYPES[ext] || 'application/octet-stream';
+
+  if (range) {
+    const parts = range.replace(/bytes=/, '').split('-');
+    const start = parseInt(parts[0], 10);
+    const end = parts[1] ? parseInt(parts[1], 10) : Math.min(start + 4 * 1024 * 1024, fileSize - 1);
+    const chunksize = (end - start) + 1;
+    const file = fs.createReadStream(filePath, { start, end });
+    res.writeHead(206, {
+      'Content-Range': `bytes ${start}-${end}/${fileSize}`,
+      'Accept-Ranges': 'bytes',
+      'Content-Length': chunksize,
+      'Content-Type': contentType,
+      'Access-Control-Allow-Origin': '*'
+    });
+    file.pipe(res);
+  } else {
+    res.writeHead(200, {
+      'Content-Length': fileSize,
+      'Accept-Ranges': 'bytes',
+      'Content-Type': contentType,
+      'Access-Control-Allow-Origin': '*'
+    });
+    fs.createReadStream(filePath).pipe(res);
+  }
+}
+
+const server = http.createServer((req, res) => {
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204, {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type'
+    });
+    return res.end();
+  }
+
+  const urlObj = new URL(req.url, `http://localhost:${PORT}`);
+  const pathname = decodeURIComponent(urlObj.pathname);
+
+  if (pathname === '/api/health') {
+    return sendJson(res, 200, { ok: true, brand: 'NextSem Networking TV', courseRootExists: fs.existsSync(COURSE_ROOT) });
+  }
+
+  if (pathname === '/api/catalog') {
+    return sendJson(res, 200, buildCatalog());
+  }
+
+  if (pathname === '/api/progress' && req.method === 'GET') {
+    return sendJson(res, 200, readProgress());
+  }
+
+  if (pathname === '/api/progress' && req.method === 'POST') {
+    let body = '';
+    req.on('data', chunk => { body += chunk; if (body.length > 1e6) req.destroy(); });
+    req.on('end', () => {
+      try {
+        const payload = JSON.parse(body || '{}');
+        if (payload.uid) {
+          const prog = readProgress();
+          prog[payload.uid] = {
+            uid: payload.uid,
+            positionMs: Number(payload.positionMs) || 0,
+            durationMs: Number(payload.durationMs) || 0,
+            completed: Boolean(payload.completed),
+            updatedAt: Date.now()
+          };
+          writeProgress(prog);
+        }
+        return sendJson(res, 200, { ok: true });
+      } catch (err) {
+        return sendJson(res, 400, { ok: false, error: err.message });
+      }
+    });
+    return;
+  }
+
+  if (pathname.startsWith('/stream/')) {
+    const parts = pathname.replace('/stream/', '').split('/');
+    const seasonId = parts[0];
+    const filename = path.basename(parts.slice(1).join('/'));
+    const season = SEASONS.find(s => s.id === seasonId);
+    if (!season) {
+      res.writeHead(404);
+      return res.end('Season not found');
+    }
+    const videoFile = path.join(season.videoDir, filename);
+    if (fs.existsSync(videoFile)) return streamVideo(req, res, videoFile);
+    const assetFile = path.join(season.assetsDir, filename);
+    return streamVideo(req, res, assetFile);
+  }
+
+  // Static files from public/
+  const relPath = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
+  const safePath = path.normalize(path.join(PUBLIC_DIR, relPath));
+  if (!safePath.startsWith(PUBLIC_DIR) || !fs.existsSync(safePath) || fs.statSync(safePath).isDirectory()) {
+    const fallback = path.join(PUBLIC_DIR, 'index.html');
+    if (fs.existsSync(fallback)) {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      return fs.createReadStream(fallback).pipe(res);
+    }
+    res.writeHead(404);
+    return res.end('Not Found');
+  }
+
+  const ext = path.extname(safePath).toLowerCase();
+  res.writeHead(200, { 'Content-Type': MIME_TYPES[ext] || 'application/octet-stream' });
+  fs.createReadStream(safePath).pipe(res);
+});
+
+server.listen(PORT, '0.0.0.0', () => {
+  console.log('\n====================================================');
+  console.log('  NextSem Networking TV — Local Streaming Server');
+  console.log('====================================================');
+  console.log(`  Course Path : ${COURSE_ROOT}`);
+  console.log(`  Local URL   : http://localhost:${PORT}`);
+  const ips = getLocalIPs();
+  if (ips.length) {
+    console.log('  Android TV URL (enter this in your TV App):');
+    for (const ip of ips) {
+      console.log(`    -> http://${ip.address}:${PORT}  (${ip.name})`);
+    }
+  }
+  console.log('====================================================\n');
+});

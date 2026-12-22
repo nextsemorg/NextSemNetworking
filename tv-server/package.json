@@ -1,0 +1,9 @@
+{
+  "name": "nextsem-networking-tv-server",
+  "version": "1.0.0",
+  "description": "Local Netflix-style streaming server for NextSem Cisco CCNA Android TV App",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  }
+}

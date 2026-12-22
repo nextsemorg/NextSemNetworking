@@ -1,0 +1,688 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>NextSem Networking TV — Cisco CCNA</title>
+  <style>
+    :root {
+      --bg: #17181c;
+      --bg-elevated: #1e2028;
+      --bg-card: #222530;
+      --emerald: #04AA6D;
+      --emerald-glow: rgba(4, 170, 109, 0.45);
+      --text: #ffffff;
+      --muted: #9ca3af;
+      --border: rgba(255, 255, 255, 0.08);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
+      overflow-x: hidden;
+      scroll-behavior: smooth;
+    }
+
+    /* Top Netflix-style Navbar */
+    .navbar {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      z-index: 50;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 18px 48px;
+      background: linear-gradient(180deg, rgba(23,24,28,0.96) 0%, rgba(23,24,28,0.7) 70%, transparent 100%);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .brand-badge {
+      width: 44px; height: 44px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #04AA6D, #059669);
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 900; font-size: 19px; letter-spacing: -0.5px;
+      box-shadow: 0 4px 18px var(--emerald-glow);
+    }
+    .brand-text {
+      display: flex; flex-direction: column;
+    }
+    .brand-title {
+      font-size: 20px; font-weight: 800; letter-spacing: 0.4px;
+    }
+    .brand-title span { color: var(--emerald); }
+    .brand-sub {
+      font-size: 11px; color: var(--muted); letter-spacing: 1.5px; text-transform: uppercase;
+    }
+
+    .nav-links {
+      display: flex; align-items: center; gap: 12px;
+    }
+    .nav-btn {
+      background: rgba(255,255,255,0.06);
+      color: #e5e7eb;
+      border: 2px solid transparent;
+      padding: 10px 18px;
+      border-radius: 999px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.16s ease;
+      min-height: 44px;
+    }
+    .nav-btn.active {
+      background: rgba(4, 170, 109, 0.18);
+      color: #34d399;
+      border-color: rgba(4, 170, 109, 0.4);
+    }
+    .nav-btn:focus, .nav-btn.focused {
+      outline: none;
+      background: var(--emerald);
+      color: #ffffff;
+      border-color: #ffffff;
+      transform: scale(1.06);
+      box-shadow: 0 0 22px var(--emerald-glow);
+    }
+
+    /* Hero Banner */
+    .hero {
+      position: relative;
+      min-height: 460px;
+      padding: 110px 48px 48px;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      background:
+        radial-gradient(circle at 78% 28%, rgba(4, 170, 109, 0.25) 0%, transparent 48%),
+        radial-gradient(circle at 20% 20%, rgba(59, 130, 246, 0.16) 0%, transparent 45%),
+        linear-gradient(180deg, #1b1e26 0%, #17181c 100%);
+      border-bottom: 1px solid var(--border);
+    }
+    .hero-tag {
+      display: inline-flex; align-items: center; gap: 8px;
+      font-size: 12px; font-weight: 800; letter-spacing: 2px;
+      text-transform: uppercase; color: #34d399;
+      margin-bottom: 12px;
+    }
+    .hero-tag .dot {
+      width: 8px; height: 8px; border-radius: 50%; background: var(--emerald);
+      box-shadow: 0 0 10px var(--emerald);
+    }
+    .hero-title {
+      font-size: clamp(28px, 4vw, 48px);
+      font-weight: 900;
+      line-height: 1.12;
+      max-width: 820px;
+      margin-bottom: 14px;
+    }
+    .hero-meta {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 14px;
+      font-size: 15px; color: #d1d5db; margin-bottom: 24px;
+    }
+    .meta-pill {
+      background: rgba(255,255,255,0.08);
+      padding: 4px 12px; border-radius: 6px; font-weight: 600; font-size: 13px;
+    }
+    .meta-pill.green {
+      background: rgba(4, 170, 109, 0.2); color: #34d399;
+    }
+    .hero-actions {
+      display: flex; align-items: center; gap: 16px;
+    }
+    .hero-btn {
+      display: inline-flex; align-items: center; gap: 10px;
+      padding: 14px 28px;
+      border-radius: 10px;
+      font-size: 16px; font-weight: 800;
+      border: 3px solid transparent;
+      cursor: pointer;
+      transition: all 0.16s ease;
+      min-height: 50px;
+    }
+    .hero-btn.primary {
+      background: var(--emerald); color: #ffffff;
+    }
+    .hero-btn.secondary {
+      background: rgba(255,255,255,0.12); color: #ffffff;
+    }
+    .hero-btn:focus, .hero-btn.focused {
+      outline: none;
+      transform: scale(1.07);
+      border-color: #ffffff;
+      box-shadow: 0 0 28px var(--emerald-glow);
+    }
+
+    /* Rows */
+    .rows-container {
+      padding: 28px 0 80px;
+    }
+    .row-section {
+      margin-bottom: 34px;
+    }
+    .row-header {
+      padding: 0 48px 14px;
+      display: flex; align-items: baseline; justify-content: space-between;
+    }
+    .row-title {
+      font-size: 20px; font-weight: 800; letter-spacing: 0.2px;
+    }
+    .row-count {
+      font-size: 13px; color: var(--muted); font-weight: 600;
+    }
+    .row-track {
+      display: flex;
+      gap: 18px;
+      overflow-x: auto;
+      padding: 10px 48px 18px;
+      scrollbar-width: none;
+    }
+    .row-track::-webkit-scrollbar { display: none; }
+
+    /* Netflix Episode Card */
+    .ep-card {
+      flex: 0 0 290px;
+      background: var(--bg-card);
+      border-radius: 12px;
+      overflow: hidden;
+      border: 3px solid transparent;
+      cursor: pointer;
+      transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+      position: relative;
+      text-align: left;
+      color: var(--text);
+    }
+    .ep-card:focus, .ep-card.focused {
+      outline: none;
+      transform: scale(1.07);
+      border-color: var(--emerald);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.7), 0 0 24px var(--emerald-glow);
+      z-index: 5;
+    }
+    .ep-thumb {
+      height: 152px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      position: relative;
+      background: linear-gradient(135deg, #1a2433 0%, #12151c 100%);
+    }
+    .ep-card[data-season="icnd1"] .ep-thumb {
+      background: linear-gradient(135deg, #0b3b2c 0%, #171b24 75%);
+    }
+    .ep-card[data-season="icnd2"] .ep-thumb {
+      background: linear-gradient(135deg, #172b4d 0%, #171b24 75%);
+    }
+    .ep-thumb-top {
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .ep-badge {
+      font-size: 11px; font-weight: 800; letter-spacing: 0.8px;
+      text-transform: uppercase;
+      padding: 4px 9px; border-radius: 6px;
+      background: rgba(0,0,0,0.45); color: #34d399;
+    }
+    .ep-card[data-season="icnd2"] .ep-badge { color: #60a5fa; }
+    .ep-dur {
+      font-size: 12px; font-weight: 700; color: #e5e7eb;
+      background: rgba(0,0,0,0.55); padding: 3px 8px; border-radius: 5px;
+    }
+    .ep-big-num {
+      font-size: 42px; font-weight: 900; opacity: 0.22; line-height: 1;
+      align-self: flex-end;
+    }
+    .ep-play-hint {
+      position: absolute; inset: 0;
+      display: flex; align-items: center; justify-content: center;
+      opacity: 0; transition: opacity 0.16s ease;
+      background: rgba(0,0,0,0.35);
+    }
+    .ep-card:focus .ep-play-hint, .ep-card.focused .ep-play-hint { opacity: 1; }
+    .play-circle {
+      width: 52px; height: 52px; border-radius: 50%;
+      background: var(--emerald); color: #fff;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 20px; box-shadow: 0 4px 18px var(--emerald-glow);
+    }
+    .progress-bar-bg {
+      position: absolute; left: 0; right: 0; bottom: 0; height: 4px;
+      background: rgba(255,255,255,0.16);
+    }
+    .progress-bar-fill {
+      height: 100%; background: var(--emerald);
+    }
+    .ep-body {
+      padding: 14px 16px 16px;
+    }
+    .ep-topic {
+      font-size: 11px; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.7px; color: #34d399; margin-bottom: 5px;
+    }
+    .ep-card[data-season="icnd2"] .ep-topic { color: #60a5fa; }
+    .ep-title {
+      font-size: 15px; font-weight: 700; line-height: 1.35;
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+      min-height: 40px;
+    }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed; inset: 0; z-index: 100;
+      background: rgba(10, 12, 16, 0.88);
+      display: none; align-items: center; justify-content: center;
+      padding: 24px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-box {
+      width: 100%; max-width: 580px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 28px;
+      box-shadow: 0 24px 60px rgba(0,0,0,0.7);
+    }
+    .modal-title { font-size: 22px; font-weight: 800; margin-bottom: 10px; }
+    .modal-sub { font-size: 14px; color: var(--muted); margin-bottom: 18px; line-height: 1.5; }
+    .input-box {
+      width: 100%; padding: 14px 16px; border-radius: 10px;
+      background: #111318; color: #fff; border: 2px solid var(--border);
+      font-size: 16px; margin-bottom: 16px;
+    }
+    .input-box:focus { outline: none; border-color: var(--emerald); }
+    .modal-actions { display: flex; gap: 12px; justify-content: flex-end; }
+
+    /* Toast */
+    .toast {
+      position: fixed; bottom: 28px; left: 50%; transform: translateX(-50%);
+      background: #111827; color: #fff; border: 1px solid var(--emerald);
+      padding: 12px 22px; border-radius: 999px; font-weight: 600; font-size: 14px;
+      z-index: 200; display: none;
+    }
+
+    @media (max-width: 720px) {
+      .navbar { padding: 14px 18px; }
+      .hero { padding: 96px 18px 34px; min-height: 360px; }
+      .row-header { padding: 0 18px 10px; }
+      .row-track { padding: 8px 18px 14px; }
+      .ep-card { flex: 0 0 240px; }
+    }
+  </style>
+</head>
+<body>
+
+  <header class="navbar">
+    <div class="brand">
+      <div class="brand-badge">NS</div>
+      <div class="brand-text">
+        <div class="brand-title">NEXTSEM <span>NETWORKING</span></div>
+        <div class="brand-sub">Cisco CCNA • Android TV</div>
+      </div>
+    </div>
+    <nav class="nav-links" id="navRow">
+      <button class="nav-btn active focusable" data-row="0" data-action="filter" data-filter="all">All</button>
+      <button class="nav-btn focusable" data-row="0" data-action="filter" data-filter="icnd1">ICND1</button>
+      <button class="nav-btn focusable" data-row="0" data-action="filter" data-filter="icnd2">ICND2</button>
+      <button class="nav-btn focusable" data-row="0" data-action="search">Search</button>
+      <button class="nav-btn focusable" data-row="0" data-action="settings">Server</button>
+    </nav>
+  </header>
+
+  <section class="hero" id="heroSection">
+    <div class="hero-tag"><span class="dot"></span> NEXTSEM NETWORKING ORIGINAL • CISCO CCNA</div>
+    <h1 class="hero-title" id="heroTitle">Loading Cisco CCNA Library...</h1>
+    <div class="hero-meta" id="heroMeta">
+      <span class="meta-pill green">Jeremy Cioara</span>
+      <span class="meta-pill">640-822 ICND1 & 640-816 ICND2</span>
+      <span class="meta-pill" id="heroCountPill">-- Episodes</span>
+    </div>
+    <div class="hero-actions" id="heroActions">
+      <button class="hero-btn primary focusable" data-row="1" id="heroPlayBtn">▶ Play Episode</button>
+      <button class="hero-btn secondary focusable" data-row="1" id="heroInfoBtn">ℹ Details</button>
+    </div>
+  </section>
+
+  <main class="rows-container" id="rowsContainer"></main>
+
+  <!-- Search Modal -->
+  <div class="modal-backdrop" id="searchModal">
+    <div class="modal-box">
+      <div class="modal-title">Search CCNA Episodes</div>
+      <div class="modal-sub">Type topic or lesson name (e.g. Subnetting, OSPF, VLAN, NAT, IPv6)</div>
+      <input type="text" id="searchInput" class="input-box" placeholder="Search lessons...">
+      <div class="modal-actions">
+        <button class="nav-btn" id="closeSearchBtn">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Server Settings Modal -->
+  <div class="modal-backdrop" id="settingsModal">
+    <div class="modal-box">
+      <div class="modal-title">PC Streaming Server URL</div>
+      <div class="modal-sub">Enter your PC's local Wi-Fi URL printed by <b>START-TV-SERVER.bat</b> (e.g. <code>http://192.168.1.5:4567</code>).</div>
+      <input type="text" id="serverUrlInput" class="input-box" placeholder="http://192.168.1.5:4567">
+      <div class="modal-actions">
+        <button class="nav-btn" id="closeSettingsBtn">Cancel</button>
+        <button class="nav-btn active" id="saveSettingsBtn">Save & Reload</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Browser Fallback Video Modal -->
+  <div class="modal-backdrop" id="webPlayerModal">
+    <div class="modal-box" style="max-width:760px;">
+      <div class="modal-title" id="webPlayerTitle">Episode</div>
+      <div class="modal-sub" id="webPlayerSub">Streaming from local PC server</div>
+      <video id="webVideoEl" controls style="width:100%; border-radius:10px; background:#000; max-height:420px; margin-bottom:14px;"></video>
+      <div class="modal-actions">
+        <button class="nav-btn" id="closeWebPlayerBtn">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const isAndroidTV = typeof window.AndroidTV !== 'undefined';
+    let serverBase = localStorage.getItem('nextsem_tv_server') || window.location.origin;
+    if (serverBase.startsWith('file://')) serverBase = 'http://192.168.1.5:4567';
+
+    let catalog = null;
+    let progressMap = {};
+    let activeFilter = 'all';
+    let searchQuery = '';
+    let heroEpisode = null;
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.style.display = 'block';
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => { t.style.display = 'none'; }, 2800);
+    }
+
+    function getLocalProgress() {
+      try { return JSON.parse(localStorage.getItem('nextsem_tv_progress') || '{}'); }
+      catch { return {}; }
+    }
+
+    function saveLocalProgress(uid, positionMs, durationMs) {
+      const p = getLocalProgress();
+      p[uid] = { uid, positionMs, durationMs, updatedAt: Date.now() };
+      localStorage.setItem('nextsem_tv_progress', JSON.stringify(p));
+      progressMap = p;
+    }
+
+    async function loadCatalog() {
+      try {
+        const [catRes, progRes] = await Promise.all([
+          fetch(`${serverBase}/api/catalog`),
+          fetch(`${serverBase}/api/progress`).catch(() => null)
+        ]);
+        if (!catRes.ok) throw new Error(`HTTP ${catRes.status}`);
+        catalog = await catRes.json();
+        const serverProg = progRes && progRes.ok ? await progRes.json() : {};
+        progressMap = { ...getLocalProgress(), ...serverProg };
+        renderUI();
+      } catch (err) {
+        document.getElementById('heroTitle').textContent = 'Connect to NextSem PC Server';
+        document.getElementById('heroCountPill').textContent = 'Server Offline';
+        showToast('Could not reach server. Click "Server" to set PC IP.');
+      }
+    }
+
+    function pickHeroEpisode() {
+      if (!catalog || !catalog.episodes.length) return null;
+      const entries = Object.values(progressMap).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+      for (const p of entries) {
+        const found = catalog.episodes.find(e => e.uid === p.uid);
+        if (found) return found;
+      }
+      return catalog.episodes[0];
+    }
+
+    function renderUI() {
+      if (!catalog) return;
+      heroEpisode = pickHeroEpisode();
+      if (heroEpisode) {
+        const prog = progressMap[heroEpisode.uid];
+        const hasResume = prog && prog.positionMs > 5000;
+        document.getElementById('heroTitle').textContent = `Ep ${heroEpisode.episodeNumber}: ${heroEpisode.title}`;
+        document.getElementById('heroCountPill').textContent = `${catalog.totalEpisodes} Lessons • ${heroEpisode.duration}`;
+        document.getElementById('heroPlayBtn').textContent = hasResume ? '▶ Resume Episode' : '▶ Play Episode';
+      }
+
+      const container = document.getElementById('rowsContainer');
+      container.innerHTML = '';
+
+      const rowsToRender = [];
+
+      // Continue Watching row
+      const cwEpisodes = Object.values(progressMap)
+        .filter(p => p.positionMs > 5000)
+        .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
+        .map(p => catalog.episodes.find(e => e.uid === p.uid))
+        .filter(Boolean);
+
+      if (cwEpisodes.length && activeFilter === 'all' && !searchQuery) {
+        rowsToRender.push({ id: 'cw', title: 'Continue Watching', episodes: cwEpisodes });
+      }
+
+      for (const cat of catalog.categories) {
+        let eps = cat.episodes;
+        if (activeFilter !== 'all') {
+          eps = eps.filter(e => e.seasonId === activeFilter);
+        }
+        if (searchQuery) {
+          const q = searchQuery.toLowerCase();
+          eps = eps.filter(e => e.fullTitle.toLowerCase().includes(q) || e.topic.toLowerCase().includes(q));
+        }
+        if (eps.length) {
+          rowsToRender.push({ id: cat.id, title: cat.title, episodes: eps });
+        }
+      }
+
+      rowsToRender.forEach((row, idx) => {
+        const rowNum = idx + 2; // 0 = nav, 1 = hero
+        const sec = document.createElement('section');
+        sec.className = 'row-section';
+        sec.innerHTML = `
+          <div class="row-header">
+            <h2 class="row-title">${row.title}</h2>
+            <span class="row-count">${row.episodes.length} episodes</span>
+          </div>
+          <div class="row-track"></div>
+        `;
+        const track = sec.querySelector('.row-track');
+        row.episodes.forEach(ep => {
+          const p = progressMap[ep.uid];
+          const pct = (p && p.durationMs > 0) ? Math.min(100, Math.round((p.positionMs / p.durationMs) * 100)) : 0;
+          const card = document.createElement('button');
+          card.className = 'ep-card focusable';
+          card.setAttribute('data-row', String(rowNum));
+          card.setAttribute('data-season', ep.seasonId);
+          card.setAttribute('data-uid', ep.uid);
+          card.innerHTML = `
+            <div class="ep-thumb">
+              <div class="ep-thumb-top">
+                <span class="ep-badge">${ep.seasonTitle}</span>
+                <span class="ep-dur">${ep.duration}</span>
+              </div>
+              <div class="ep-big-num">${String(ep.episodeNumber).padStart(2, '0')}</div>
+              <div class="ep-play-hint"><div class="play-circle">▶</div></div>
+              ${pct > 0 ? `<div class="progress-bar-bg"><div class="progress-bar-fill" style="width:${pct}%"></div></div>` : ''}
+            </div>
+            <div class="ep-body">
+              <div class="ep-topic">${ep.topic}</div>
+              <div class="ep-title">${ep.title}</div>
+            </div>
+          `;
+          card.addEventListener('click', () => playEpisode(ep));
+          track.appendChild(card);
+        });
+        container.appendChild(sec);
+      });
+
+      setupFocusables();
+    }
+
+    function playEpisode(ep) {
+      if (!ep) return;
+      const streamUrl = `${serverBase}${ep.streamPath}`;
+      const prog = progressMap[ep.uid];
+      const startMs = prog ? (prog.positionMs || 0) : 0;
+
+      if (isAndroidTV && typeof window.AndroidTV.playVideo === 'function') {
+        window.AndroidTV.playVideo(JSON.stringify({
+          uid: ep.uid,
+          title: `Ep ${ep.episodeNumber}: ${ep.title}`,
+          subtitle: `${ep.seasonTitle} • ${ep.topic} • ${ep.duration}`,
+          url: streamUrl,
+          startMs
+        }));
+      } else {
+        document.getElementById('webPlayerTitle').textContent = `Ep ${ep.episodeNumber}: ${ep.title}`;
+        document.getElementById('webPlayerSub').textContent = `${ep.seasonTitle} • Note: Browser may not decode .wmv natively; Android TV App uses LibVLC.`;
+        const v = document.getElementById('webVideoEl');
+        v.src = streamUrl;
+        document.getElementById('webPlayerModal').classList.add('open');
+        v.play().catch(() => {});
+      }
+    }
+
+    // Called from AndroidTV PlayerActivity when returning
+    window.onPlaybackProgress = function(uid, positionMs, durationMs) {
+      saveLocalProgress(uid, positionMs, durationMs);
+      fetch(`${serverBase}/api/progress`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ uid, positionMs, durationMs })
+      }).catch(() => {});
+      renderUI();
+    };
+
+    // D-Pad Keyboard / TV Remote Navigation
+    let rowsMatrix = [];
+    let curRow = 1;
+    let curCol = 0;
+
+    function setupFocusables() {
+      const all = Array.from(document.querySelectorAll('.focusable'));
+      const map = new Map();
+      all.forEach(el => {
+        const r = Number(el.getAttribute('data-row'));
+        if (!map.has(r)) map.set(r, []);
+        map.get(r).push(el);
+      });
+      rowsMatrix = Array.from(map.keys()).sort((a, b) => a - b).map(k => map.get(k));
+      if (rowsMatrix.length > 1) {
+        curRow = Math.min(curRow, rowsMatrix.length - 1);
+        curCol = Math.min(curCol, rowsMatrix[curRow].length - 1);
+        focusCurrent();
+      }
+    }
+
+    function focusCurrent() {
+      document.querySelectorAll('.focused').forEach(el => el.classList.remove('focused'));
+      const el = rowsMatrix[curRow] && rowsMatrix[curRow][curCol];
+      if (!el) return;
+      el.classList.add('focused');
+      el.focus({ preventScroll: true });
+      el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (document.querySelector('.modal-backdrop.open')) {
+        if (e.key === 'Escape' || e.key === 'Backspace') {
+          document.querySelectorAll('.modal-backdrop.open').forEach(m => m.classList.remove('open'));
+        }
+        return;
+      }
+      if (!rowsMatrix.length) return;
+      if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        curCol = Math.min(curCol + 1, rowsMatrix[curRow].length - 1);
+        focusCurrent();
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        curCol = Math.max(curCol - 1, 0);
+        focusCurrent();
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        curRow = Math.min(curRow + 1, rowsMatrix.length - 1);
+        curCol = Math.min(curCol, rowsMatrix[curRow].length - 1);
+        focusCurrent();
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        curRow = Math.max(curRow - 1, 0);
+        curCol = Math.min(curCol, rowsMatrix[curRow].length - 1);
+        focusCurrent();
+      } else if (e.key === 'Enter' || e.key === ' ') {
+        const el = rowsMatrix[curRow] && rowsMatrix[curRow][curCol];
+        if (el) {
+          e.preventDefault();
+          el.click();
+        }
+      }
+    });
+
+    // Navbar & Modal handlers
+    document.querySelectorAll('#navRow .nav-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const act = btn.getAttribute('data-action');
+        if (act === 'filter') {
+          activeFilter = btn.getAttribute('data-filter');
+          document.querySelectorAll('#navRow .nav-btn[data-action="filter"]').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          renderUI();
+        } else if (act === 'search') {
+          document.getElementById('searchModal').classList.add('open');
+          document.getElementById('searchInput').focus();
+        } else if (act === 'settings') {
+          document.getElementById('serverUrlInput').value = serverBase;
+          document.getElementById('settingsModal').classList.add('open');
+          document.getElementById('serverUrlInput').focus();
+        }
+      });
+    });
+
+    document.getElementById('heroPlayBtn').addEventListener('click', () => playEpisode(heroEpisode));
+    document.getElementById('heroInfoBtn').addEventListener('click', () => {
+      if (heroEpisode) showToast(`${heroEpisode.fullTitle} • ${heroEpisode.duration} • ${heroEpisode.sizeMB} MB`);
+    });
+
+    document.getElementById('searchInput').addEventListener('input', (e) => {
+      searchQuery = e.target.value.trim();
+      renderUI();
+    });
+    document.getElementById('closeSearchBtn').addEventListener('click', () => {
+      document.getElementById('searchModal').classList.remove('open');
+    });
+    document.getElementById('closeSettingsBtn').addEventListener('click', () => {
+      document.getElementById('settingsModal').classList.remove('open');
+    });
+    document.getElementById('saveSettingsBtn').addEventListener('click', () => {
+      const val = document.getElementById('serverUrlInput').value.trim().replace(/\/+$/, '');
+      if (val) {
+        serverBase = val;
+        localStorage.setItem('nextsem_tv_server', serverBase);
+        document.getElementById('settingsModal').classList.remove('open');
+        loadCatalog();
+      }
+    });
+    document.getElementById('closeWebPlayerBtn').addEventListener('click', () => {
+      const v = document.getElementById('webVideoEl');
+      v.pause();
+      v.src = '';
+      document.getElementById('webPlayerModal').classList.remove('open');
+    });
+
+    loadCatalog();
+  </script>
+</body>
+</html>
