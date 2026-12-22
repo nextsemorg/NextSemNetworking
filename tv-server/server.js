@@ -2,6 +2,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const { execFile } = require('child_process');
 
 const PORT = Number(process.env.PORT || 4567);
 const COURSE_ROOT = process.env.COURSE_DIR || 'D:\\02_Study_Courses_Notes\\CBT Nuggets Cisco CCNA Certification Package';
@@ -297,6 +298,39 @@ const server = http.createServer((req, res) => {
           writeProgress(prog);
         }
         return sendJson(res, 200, { ok: true });
+      } catch (err) {
+        return sendJson(res, 400, { ok: false, error: err.message });
+      }
+    });
+    return;
+  }
+
+  if (pathname === '/api/play-on-tv' && req.method === 'POST') {
+    let body = '';
+    req.on('data', chunk => { body += chunk; if (body.length > 1e6) req.destroy(); });
+    req.on('end', () => {
+      try {
+        const { streamPath, title, startMs } = JSON.parse(body || '{}');
+        if (!streamPath) return sendJson(res, 400, { ok: false, error: 'Missing streamPath' });
+        const lanIp = (getLocalIPs().find(i => i.address.startsWith('192.168.29.')) || getLocalIPs()[0])?.address || '127.0.0.1';
+        const fullUrl = `http://${lanIp}:${PORT}${streamPath}`;
+        const tvTarget = `${TV_IP}:5555`;
+        const pos = Math.max(0, Number(startMs) || 0);
+        execFile('adb', ['connect', tvTarget], () => {
+          const args = [
+            '-s', tvTarget, 'shell', 'am', 'start',
+            '-n', 'org.videolan.vlc/.gui.video.VideoPlayerActivity',
+            '-a', 'android.intent.action.VIEW',
+            '-d', fullUrl,
+            '-t', 'video/*',
+            '--el', 'position', String(pos)
+          ];
+          if (title) args.push('--es', 'title', String(title));
+          execFile('adb', args, (err, stdout, stderr) => {
+            if (err) return sendJson(res, 500, { ok: false, error: stderr || err.message });
+            return sendJson(res, 200, { ok: true, url: fullUrl, positionMs: pos });
+          });
+        });
       } catch (err) {
         return sendJson(res, 400, { ok: false, error: err.message });
       }

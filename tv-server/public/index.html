@@ -380,6 +380,7 @@
       <div class="modal-sub" id="webPlayerSub">Streaming from local PC server</div>
       <video id="webVideoEl" controls style="width:100%; border-radius:10px; background:#000; max-height:420px; margin-bottom:14px;"></video>
       <div class="modal-actions">
+        <button class="nav-btn active" id="resumeTvVlcBtn">▶ Resume in TV VLC</button>
         <button class="nav-btn" id="closeWebPlayerBtn">Close</button>
       </div>
     </div>
@@ -531,8 +532,11 @@
       setupFocusables();
     }
 
+    let currentWebEpisode = null;
+
     function playEpisode(ep) {
       if (!ep) return;
+      currentWebEpisode = ep;
       const streamUrl = `${serverBase}${ep.streamPath}`;
       const prog = progressMap[ep.uid];
       const startMs = prog ? (prog.positionMs || 0) : 0;
@@ -547,13 +551,45 @@
         }));
       } else {
         document.getElementById('webPlayerTitle').textContent = `Ep ${ep.episodeNumber}: ${ep.title}`;
-        document.getElementById('webPlayerSub').textContent = `${ep.seasonTitle} • Note: Browser may not decode .wmv natively; Android TV App uses LibVLC.`;
+        const mins = Math.floor(startMs / 60000);
+        const secs = Math.floor((startMs % 60000) / 1000);
+        document.getElementById('webPlayerSub').textContent = `${ep.seasonTitle} • Saved: ${mins}m ${secs}s`;
         const v = document.getElementById('webVideoEl');
         v.src = streamUrl;
+        v.onloadedmetadata = () => {
+          if (startMs > 1000 && isFinite(v.duration) && startMs / 1000 < v.duration) {
+            v.currentTime = startMs / 1000;
+          }
+        };
+        let lastSaved = 0;
+        v.ontimeupdate = () => {
+          const now = Date.now();
+          if (now - lastSaved > 5000 && v.currentTime > 0) {
+            lastSaved = now;
+            window.onPlaybackProgress(ep.uid, Math.round(v.currentTime * 1000), Math.round((v.duration || 0) * 1000));
+          }
+        };
         document.getElementById('webPlayerModal').classList.add('open');
         v.play().catch(() => {});
       }
     }
+
+    document.getElementById('resumeTvVlcBtn').addEventListener('click', async () => {
+      if (!currentWebEpisode) return;
+      const v = document.getElementById('webVideoEl');
+      const liveMs = v && v.currentTime > 0 ? Math.round(v.currentTime * 1000) : (progressMap[currentWebEpisode.uid]?.positionMs || 0);
+      if (liveMs > 0) window.onPlaybackProgress(currentWebEpisode.uid, liveMs, Math.round((v.duration || 0) * 1000));
+      const res = await fetch(`${serverBase}/api/play-on-tv`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          streamPath: currentWebEpisode.streamPath,
+          title: currentWebEpisode.title,
+          startMs: liveMs
+        })
+      }).then(r => r.json()).catch(() => ({ ok: false }));
+      showToast(res.ok ? `Sent to TV VLC (${Math.floor(liveMs / 1000)}s)` : (res.error || 'Could not launch TV VLC'));
+    });
 
     // Called from AndroidTV PlayerActivity when returning
     window.onPlaybackProgress = function(uid, positionMs, durationMs) {
