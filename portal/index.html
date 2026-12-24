@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NextSem Networking — Private Option B Lab</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Auth Gate (Visible until signed in as manojkmr2403@gmail.com) -->
+  <section id="authGate" class="auth-gate">
+    <div class="card auth-card">
+      <div class="brand-badge auth-badge">NS</div>
+      <h1>Private Network &amp; Python Lab</h1>
+      <p class="muted">
+        This practice portal is restricted exclusively to <strong>manojkmr2403@gmail.com</strong>.
+      </p>
+      <p id="authStatus" class="muted">Checking session...</p>
+      <div id="authError" class="auth-error" hidden></div>
+      <button id="googleSignInBtn" class="btn btn-primary auth-btn" type="button" hidden>
+        Sign in with Google
+      </button>
+    </div>
+  </section>
+
+  <!-- Main Private App (Hidden until authorized) -->
+  <div id="appShell" hidden>
+    <header class="topbar">
+      <div class="container topbar-inner">
+        <div class="brand">
+          <span class="brand-badge">NS</span>
+          <div>
+            <div class="brand-title">NextSem Networking</div>
+            <div class="brand-sub">Private Option B • <span id="userEmailLabel">manojkmr2403@gmail.com</span></div>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <span id="progressPill" class="pill">0% Complete</span>
+          <button id="themeToggle" class="btn btn-ghost" type="button" aria-label="Toggle theme">Light Mode</button>
+          <button id="signOutBtn" class="btn btn-ghost" type="button">Sign Out</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="container main-content">
+      <section class="hero card">
+        <div class="hero-kicker">Step-by-Step Personal Practice • No AI Ghostwriting</div>
+        <h1>Option B: Linux, Networking &amp; Python Sockets</h1>
+        <p class="muted">
+          Follow one step at a time. Type every command and edit every Python line yourself on your Windows PC or Linux Mint VM.
+        </p>
+        <div class="progress-wrap" aria-label="Overall progress">
+          <div id="progressBar" class="progress-fill" style="width: 0%"></div>
+        </div>
+        <div class="stats-row">
+          <span id="progressText" class="muted">Step 1 of 7</span>
+          <button id="resetProgress" class="btn btn-link" type="button">Reset Progress</button>
+        </div>
+      </section>
+
+      <nav class="tabs" role="tablist" aria-label="Portal sections">
+        <button class="tab active" data-tab="steps" type="button">Step-by-Step Lesson</button>
+        <button class="tab" data-tab="roadmap" type="button">8-Week Roadmap</button>
+        <button class="tab" data-tab="cli" type="button">Linux &amp; Git CLI</button>
+        <button class="tab" data-tab="labs" type="button">Python Labs (4)</button>
+        <button class="tab" data-tab="interview" type="button">Interview Q&amp;A</button>
+      </nav>
+
+      <section id="tab-steps" class="tab-panel active"></section>
+      <section id="tab-roadmap" class="tab-panel"></section>
+      <section id="tab-cli" class="tab-panel"></section>
+      <section id="tab-labs" class="tab-panel"></section>
+      <section id="tab-interview" class="tab-panel"></section>
+    </main>
+
+    <footer class="footer container">
+      <span>NextSemNetworking • Private Lab (manojkmr2403@gmail.com)</span>
+      <span>Serve locally: <code>python -m http.server 8090</code> inside <code>portal/</code></span>
+    </footer>
+  </div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
