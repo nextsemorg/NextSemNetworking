@@ -12,12 +12,12 @@ const STORAGE_KEY = "nextsem_networking_option_b_v2";
 const THEME_KEY = "nextsem_networking_theme";
 
 const firebaseConfig = {
-  apiKey: "AIzaSyDMxmzTZeGcGZBeRkStUdShlddBdJHTtLo",
-  authDomain: "bca-nextsem.firebaseapp.com",
-  projectId: "bca-nextsem",
-  storageBucket: "bca-nextsem.firebasestorage.app",
-  messagingSenderId: "983453487133",
-  appId: "1:983453487133:web:34d80214bd9d961e01b6f4",
+  apiKey: "AIzaSyAomqO7clYp7gvv0i1xuXo6OUC7WIjUWdY",
+  authDomain: "networking-nextsem.firebaseapp.com",
+  projectId: "networking-nextsem",
+  storageBucket: "networking-nextsem.firebasestorage.app",
+  messagingSenderId: "974936420939",
+  appId: "1:974936420939:web:eaf0154d3ba97914da93ce",
 };
 
 const app = initializeApp(firebaseConfig);

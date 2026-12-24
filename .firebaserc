@@ -1,12 +1,12 @@
 {
   "projects": {
-    "default": "bca-nextsem"
+    "default": "networking-nextsem"
   },
   "targets": {
-    "bca-nextsem": {
+    "networking-nextsem": {
       "hosting": {
         "networking": [
-          "nextsem-networking"
+          "networking-nextsem"
         ]
       }
     }
