@@ -74,7 +74,7 @@ class MainActivity : AppCompatActivity() {
 
         val savedUrl = prefs.getString("server_url", null)
         if (savedUrl.isNullOrBlank()) {
-            promptServerUrl("http://192.168.1.5:4567")
+            promptServerUrl("http://192.168.29.23:4567")
         } else {
             webView.loadUrl(savedUrl)
         }
@@ -84,7 +84,7 @@ class MainActivity : AppCompatActivity() {
         val input = EditText(this).apply {
             setText(defaultUrl)
             setSelection(text.length)
-            hint = "http://192.168.1.5:4567"
+            hint = "http://192.168.29.23:4567"
         }
         AlertDialog.Builder(this)
             .setTitle("NextSem PC Streaming Server")
@@ -105,7 +105,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
         if (keyCode == KeyEvent.KEYCODE_MENU) {
-            val cur = prefs.getString("server_url", "http://192.168.1.5:4567") ?: "http://192.168.1.5:4567"
+            val cur = prefs.getString("server_url", "http://192.168.29.23:4567") ?: "http://192.168.29.23:4567"
             promptServerUrl(cur)
             return true
         }

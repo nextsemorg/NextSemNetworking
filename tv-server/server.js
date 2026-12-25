@@ -9,8 +9,41 @@ const COURSE_ROOT = process.env.COURSE_DIR || 'D:\\02_Study_Courses_Notes\\CBT N
 const MY_VIDEOS_DIR = process.env.VIDEOS_DIR || 'D:\\Videos';
 const TV_IP = process.env.TV_IP || '192.168.29.197';
 const PUBLIC_DIR = path.join(__dirname, 'public');
+const THUMB_DIR = path.join(__dirname, '.thumbs');
+if (!fs.existsSync(THUMB_DIR)) fs.mkdirSync(THUMB_DIR, { recursive: true });
 const PROGRESS_FILE = path.join(__dirname, 'watch-progress.json');
-const VIDEO_EXTS = new Set(['.mp4', '.mkv', '.avi', '.mov', '.webm', '.wmv']);
+const FFMPEG_BIN = fs.existsSync('C:\\Users\\Manoj\\AppData\\Local\\Microsoft\\WinGet\\Packages\\Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe\\ffmpeg-9.1-full_build\\bin\\ffmpeg.exe')
+  ? 'C:\\Users\\Manoj\\AppData\\Local\\Microsoft\\WinGet\\Packages\\Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe\\ffmpeg-9.1-full_build\\bin\\ffmpeg.exe'
+  : 'ffmpeg';
+let activeThumbJobs = 0;
+const thumbQueue = [];
+let currentTvPlayback = {
+  state: 'stopped',
+  uid: null,
+  title: 'Nothing playing on TV',
+  seasonTitle: '',
+  streamPath: '',
+  startedAt: 0,
+  basePositionMs: 0,
+  resumedAt: 0
+};
+function getTvSnapshot() {
+  const livePositionMs =
+    currentTvPlayback.state === 'playing' && currentTvPlayback.resumedAt
+      ? currentTvPlayback.basePositionMs + (Date.now() - currentTvPlayback.resumedAt)
+      : currentTvPlayback.basePositionMs;
+  return { ...currentTvPlayback, livePositionMs: Math.max(0, livePositionMs) };
+}
+const VIDEO_EXTS = new Set(['.mp4', '.mkv', '.avi', '.mov', '.webm', '.wmv', '.m4v']);
+const SKIP_DIRS = new Set([
+  'windows', 'program files', 'program files (x86)', 'programdata', 'appdata',
+  'node_modules', '.git', '.next', '$recycle.bin', 'system volume information',
+  'freedownloadmanager', 'recovery', 'temp', 'tmp', 'cache', '.vscode', '.gemini',
+  'perflogs', 'msocache', 'intel', 'amd', 'nvidia', '06_github_repos', 'github-media'
+]);
+const pcVideoPathMap = new Map();
+let cachedCatalog = null;
+let cachedCatalogAt = 0;
 
 const SEASONS = [
   {
@@ -48,11 +81,13 @@ function parseDataJs(season) {
     const filePath = path.join(season.videoDir, filename);
     if (!fs.existsSync(filePath)) continue;
     const stat = fs.statSync(filePath);
+    const uid = `${season.id}_${id}`;
+    pcVideoPathMap.set(uid, filePath);
     const colonIdx = title.indexOf(':');
     const topic = colonIdx > 0 ? title.slice(0, colonIdx).trim() : (season.id === 'icnd1' ? 'CCENT' : 'CCNA');
     const cleanTitle = colonIdx > 0 ? title.slice(colonIdx + 1).trim() : title;
     items.push({
-      uid: `${season.id}_${id}`,
+      uid,
       id,
       seasonId: season.id,
       seasonTitle: season.shortTitle,
@@ -103,11 +138,92 @@ function scanMyVideos(dir, relBase = '', depth = 0) {
   return list;
 }
 
-function buildCatalog() {
+function scanAllPcVideos() {
+  const found = [];
+  const seenPaths = new Set();
+  const home = os.homedir();
+  const roots = [
+    { dir: MY_VIDEOS_DIR, minBytes: 0, isMyVideos: true },
+    { dir: path.join(home, 'Videos'), minBytes: 0, isMyVideos: false },
+    { dir: path.join(home, 'Downloads'), minBytes: 1024 * 1024, isMyVideos: false },
+    { dir: path.join(home, 'Desktop'), minBytes: 1024 * 1024, isMyVideos: false },
+    { dir: path.join(home, 'Documents'), minBytes: 1024 * 1024, isMyVideos: false },
+  ];
+  for (const drive of ['D:\\', 'E:\\', 'F:\\', 'G:\\']) {
+    if (fs.existsSync(drive)) roots.push({ dir: drive, minBytes: 1024 * 1024, isMyVideos: false });
+  }
+
+  const normCourse = path.normalize(COURSE_ROOT).toLowerCase();
+  const normMyVideos = path.normalize(MY_VIDEOS_DIR).toLowerCase();
+
+  function walk(dir, depth, minBytes, isMyVideos) {
+    if (depth > 4 || !fs.existsSync(dir)) return;
+    let entries;
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const entry of entries) {
+      const full = path.join(dir, entry.name);
+      const lowerName = entry.name.toLowerCase();
+      if (entry.isDirectory()) {
+        if (SKIP_DIRS.has(lowerName) || lowerName.startsWith('.')) continue;
+        const normFull = path.normalize(full).toLowerCase();
+        if (normFull === normCourse) continue;
+        if (!isMyVideos && normFull === normMyVideos) continue;
+        walk(full, depth + 1, minBytes, isMyVideos);
+      } else if (VIDEO_EXTS.has(path.extname(lowerName))) {
+        const normFull = path.normalize(full).toLowerCase();
+        if (seenPaths.has(normFull)) continue;
+        seenPaths.add(normFull);
+        let stat;
+        try { stat = fs.statSync(full); } catch { continue; }
+        if (stat.size < minBytes) continue;
+        const folderName = path.basename(path.dirname(full)) || path.parse(full).root.replace('\\', '');
+        const grandParent = path.basename(path.dirname(path.dirname(full)));
+        const seriesName =
+          grandParent && !/^(03_Courses_And_Books|02_Study_Courses_Notes|05_Backups_And_Archives|Users|Manoj|Downloads|Videos|D:|E:|F:|G:)$/i.test(grandParent)
+            ? grandParent
+            : folderName;
+        const hash = Buffer.from(normFull).toString('base64url').slice(0, 18);
+        const uid = `${isMyVideos ? 'myvideos' : 'pcvideo'}_${hash}`;
+        pcVideoPathMap.set(uid, full);
+        const cleanTitle = entry.name
+          .replace(/\.[^.]+$/, '')
+          .replace(/_/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim();
+        found.push({
+          uid,
+          id: hash,
+          seasonId: isMyVideos ? 'myvideos' : 'pcvideo',
+          seasonTitle: folderName,
+          seriesName,
+          episodeNumber: found.length + 1,
+          duration: `${Number((stat.size / (1024 * 1024)).toFixed(0))} MB`,
+          topic: folderName,
+          folderPath: path.dirname(full),
+          title: cleanTitle,
+          fullTitle: entry.name,
+          filename: entry.name,
+          sizeMB: Number((stat.size / (1024 * 1024)).toFixed(1)),
+          streamPath: `/stream/pcvideo/${uid}`,
+          instructor: path.dirname(full),
+          exam: isMyVideos ? 'D:\\Videos' : 'PC Library'
+        });
+      }
+    }
+  }
+
+  for (const r of roots) walk(r.dir, 0, r.minBytes, r.isMyVideos);
+  return found;
+}
+
+function buildCatalog(forceRefresh = false) {
+  if (!forceRefresh && cachedCatalog && Date.now() - cachedCatalogAt < 60000) {
+    return cachedCatalog;
+  }
   const seasonsData = {};
   const allEpisodes = [];
-  const myVideos = scanMyVideos(MY_VIDEOS_DIR);
-  allEpisodes.push(...myVideos);
+  const pcVideos = scanAllPcVideos();
+  allEpisodes.push(...pcVideos);
 
   for (const s of SEASONS) {
     const eps = parseDataJs(s);
@@ -115,12 +231,48 @@ function buildCatalog() {
     allEpisodes.push(...eps);
   }
 
+  // Natural-sort PC videos & group into clean, simple Netflix Collections -> Season -> Episode
+  const natCmp = (a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
+  const CLEAN_COLLECTIONS = [
+    { id: 'learn_vba', title: '📝 Learn MS Word & VBA', test: (p) => /ms word|vba|macro/i.test(p) },
+    { id: 'learn_python', title: '🐍 Learn Python', test: (p) => /python/i.test(p) },
+    { id: 'learn_react_next', title: '⚛️ Learn React & NextJS', test: (p) => /react|nextjs|next\.js/i.test(p) },
+    { id: 'learn_ai_cyber', title: '🔐 Learn AI & Cybersecurity', test: (p) => /cybersecurity|theoretical foundations|intrusion|threat/i.test(p) },
+    { id: 'movies', title: '🎬 Movies', test: (p) => /interstellar|movies|media \(movies|\b1080p\b|\b720p\b/i.test(p) },
+  ];
+  const seriesMap = new Map();
+  for (const vid of pcVideos) {
+    const fullCtx = `${vid.folderPath || ''} ${vid.seriesName || ''} ${vid.title || ''}`;
+    const matched = CLEAN_COLLECTIONS.find((c) => c.test(fullCtx));
+    const key = matched ? matched.title : '📁 Other Videos & Clips';
+    if (!seriesMap.has(key)) seriesMap.set(key, []);
+    seriesMap.get(key).push(vid);
+  }
+  const order = [...CLEAN_COLLECTIONS.map((c) => c.title), '📁 Other Videos & Clips'];
+  const pcFolderCategories = Array.from(seriesMap.entries())
+    .sort(([a], [b]) => order.indexOf(a) - order.indexOf(b))
+    .map(([series, eps], idx) => {
+      eps.sort((a, b) => {
+        const sCmp = natCmp(a.seasonTitle || '', b.seasonTitle || '');
+        return sCmp !== 0 ? sCmp : natCmp(a.title, b.title);
+      });
+      const seasonNums = new Map();
+      eps.forEach((ep, i) => {
+        const sKey = ep.seasonTitle || series;
+        if (!seasonNums.has(sKey)) seasonNums.set(sKey, seasonNums.size + 1);
+        ep.seasonNum = seasonNums.get(sKey);
+        ep.episodeNumber = i + 1;
+        ep.exam = seasonNums.size > 1 ? `S${String(ep.seasonNum).padStart(2, '0')} • ${ep.seasonTitle}` : ep.seasonTitle;
+      });
+      return {
+        id: `pc_series_${idx}`,
+        title: `${series}${seasonNums.size > 1 ? ` (${seasonNums.size} Seasons)` : ''}`,
+        episodes: eps
+      };
+    });
+
   const categories = [
-    {
-      id: 'myvideos',
-      title: 'My PC Videos (D:\\Videos)',
-      episodes: myVideos
-    },
+    ...pcFolderCategories,
     {
       id: 'icnd1',
       title: 'Season 1 • Cisco CCENT / ICND1 (640-822)',
@@ -153,13 +305,15 @@ function buildCatalog() {
     }
   ].filter(c => c.episodes.length > 0);
 
-  return {
+  cachedCatalog = {
     courseTitle: 'Cisco CCNA Certification (640-822 & 640-816)',
     brand: 'NextSem Networking TV',
     totalEpisodes: allEpisodes.length,
     categories,
     episodes: allEpisodes
   };
+  cachedCatalogAt = Date.now();
+  return cachedCatalog;
 }
 
 function readProgress() {
@@ -232,10 +386,17 @@ function streamVideo(req, res, filePath) {
 
   if (range) {
     const parts = range.replace(/bytes=/, '').split('-');
-    const start = parseInt(parts[0], 10);
-    const end = parts[1] ? parseInt(parts[1], 10) : Math.min(start + 4 * 1024 * 1024, fileSize - 1);
+    let start = parseInt(parts[0], 10);
+    let end = parts[1] ? parseInt(parts[1], 10) : Math.min((Number.isNaN(start) ? 0 : start) + 4 * 1024 * 1024, fileSize - 1);
+    if (Number.isNaN(start) || start < 0) start = 0;
+    if (Number.isNaN(end) || end >= fileSize) end = fileSize - 1;
+    if (start >= fileSize || start > end) {
+      res.writeHead(416, { 'Content-Range': `bytes */${fileSize}` });
+      return res.end();
+    }
     const chunksize = (end - start) + 1;
     const file = fs.createReadStream(filePath, { start, end });
+    file.on('error', () => { if (!res.headersSent) res.writeHead(500); res.end(); });
     res.writeHead(206, {
       'Content-Range': `bytes ${start}-${end}/${fileSize}`,
       'Accept-Ranges': 'bytes',
@@ -272,8 +433,21 @@ const server = http.createServer((req, res) => {
     return sendJson(res, 200, { ok: true, brand: 'NextSem Networking TV', courseRootExists: fs.existsSync(COURSE_ROOT) });
   }
 
+  if (pathname === '/app.apk') {
+    const apkFile = path.join(__dirname, '..', 'NextSemNetworkingTV.apk');
+    if (!fs.existsSync(apkFile)) { res.writeHead(404); return res.end('APK not found'); }
+    const stat = fs.statSync(apkFile);
+    res.writeHead(200, {
+      'Content-Type': 'application/vnd.android.package-archive',
+      'Content-Length': stat.size,
+      'Content-Disposition': 'attachment; filename="NextSemTV.apk"'
+    });
+    return fs.createReadStream(apkFile).pipe(res);
+  }
+
   if (pathname === '/api/catalog') {
-    return sendJson(res, 200, buildCatalog());
+    const force = urlObj.searchParams.get('refresh') === '1';
+    return sendJson(res, 200, buildCatalog(force));
   }
 
   if (pathname === '/api/progress' && req.method === 'GET') {
@@ -305,30 +479,169 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  if (pathname.startsWith('/api/thumb/')) {
+    const uid = pathname.replace('/api/thumb/', '').replace(/[^\w.-]/g, '');
+    if (!uid) { res.writeHead(404); return res.end(); }
+    const thumbFile = path.join(THUMB_DIR, `${uid}.jpg`);
+    if (fs.existsSync(thumbFile)) {
+      res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=86400' });
+      return fs.createReadStream(thumbFile).pipe(res);
+    }
+    let videoPath = pcVideoPathMap.get(uid);
+    if (!videoPath) {
+      buildCatalog(false);
+      videoPath = pcVideoPathMap.get(uid);
+    }
+    if (!videoPath || !fs.existsSync(videoPath)) {
+      res.writeHead(404);
+      return res.end();
+    }
+    const runThumb = () => {
+      activeThumbJobs++;
+      execFile(
+        FFMPEG_BIN,
+        ['-y', '-ss', '00:00:05', '-i', videoPath, '-frames:v', '1', '-vf', 'scale=480:-1', '-q:v', '6', thumbFile],
+        { timeout: 15000 },
+        (err) => {
+          const done = () => {
+            activeThumbJobs--;
+            if (thumbQueue.length) thumbQueue.shift()();
+            if (fs.existsSync(thumbFile)) {
+              res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=86400' });
+              return fs.createReadStream(thumbFile).pipe(res);
+            }
+            res.writeHead(404);
+            return res.end();
+          };
+          if (err && !fs.existsSync(thumbFile)) {
+            execFile(
+              FFMPEG_BIN,
+              ['-y', '-ss', '00:00:01', '-i', videoPath, '-frames:v', '1', '-vf', 'scale=480:-1', '-q:v', '6', thumbFile],
+              { timeout: 12000 },
+              done
+            );
+          } else {
+            done();
+          }
+        }
+      );
+    };
+    if (activeThumbJobs < 2) runThumb();
+    else if (thumbQueue.length < 24) thumbQueue.push(runThumb);
+    else { res.writeHead(503); res.end(); }
+    return;
+  }
+
+  if (pathname === '/api/tv-status' && req.method === 'GET') {
+    let uiVersion = 0;
+    try { uiVersion = Math.floor(fs.statSync(path.join(PUBLIC_DIR, 'index.html')).mtimeMs); } catch {}
+    return sendJson(res, 200, { ok: true, tvIp: TV_IP, uiVersion, playback: getTvSnapshot() });
+  }
+
+  if (pathname === '/api/tv-control' && req.method === 'POST') {
+    let body = '';
+    req.on('data', chunk => { body += chunk; if (body.length > 1e5) req.destroy(); });
+    req.on('end', () => {
+      try {
+        const { action, positionMs } = JSON.parse(body || '{}');
+        const tvTarget = `${TV_IP}:5555`;
+        let shellCmd = 'input keyevent 85'; // KEYCODE_MEDIA_PLAY_PAUSE
+        if (action === 'stop') {
+          shellCmd = 'input keyevent 86; am force-stop org.videolan.vlc';
+        } else if (action === 'seek_back') {
+          shellCmd = 'input keyevent 89';
+        } else if (action === 'seek_fwd') {
+          shellCmd = 'input keyevent 90';
+        } else if (action === 'vol_up') {
+          shellCmd = 'input keyevent 24';
+        } else if (action === 'vol_down') {
+          shellCmd = 'input keyevent 25';
+        } else if (action === 'mute') {
+          shellCmd = 'input keyevent 164';
+        }
+        // Avoid double-toggling if TV is already in the requested state
+        if (action === 'pause' && currentTvPlayback.state === 'paused') {
+          return sendJson(res, 200, { ok: true, playback: getTvSnapshot() });
+        }
+        if (action === 'play' && currentTvPlayback.state === 'playing') {
+          return sendJson(res, 200, { ok: true, playback: getTvSnapshot() });
+        }
+        execFile('adb', ['connect', tvTarget], () => {
+          execFile('adb', ['-s', tvTarget, 'shell', shellCmd], (err, _out, stderr) => {
+            if (err) return sendJson(res, 500, { ok: false, error: stderr || err.message, playback: getTvSnapshot() });
+            const curLive = typeof positionMs === 'number' && positionMs >= 0 ? positionMs : getTvSnapshot().livePositionMs;
+            if (action === 'stop') {
+              if (currentTvPlayback.uid && curLive > 0) {
+                const prog = readProgress();
+                prog[currentTvPlayback.uid] = { ...(prog[currentTvPlayback.uid] || {}), uid: currentTvPlayback.uid, positionMs: curLive, updatedAt: Date.now() };
+                writeProgress(prog);
+              }
+              currentTvPlayback = { state: 'stopped', uid: null, title: 'Nothing playing on TV', seasonTitle: '', streamPath: '', startedAt: 0, basePositionMs: 0, resumedAt: 0 };
+            } else if (action === 'seek_back') {
+              currentTvPlayback.basePositionMs = Math.max(0, curLive - 10000);
+              if (currentTvPlayback.state === 'playing') currentTvPlayback.resumedAt = Date.now();
+            } else if (action === 'seek_fwd') {
+              currentTvPlayback.basePositionMs = curLive + 10000;
+              if (currentTvPlayback.state === 'playing') currentTvPlayback.resumedAt = Date.now();
+            } else if (action === 'toggle' || action === 'pause' || action === 'play') {
+              if (currentTvPlayback.state === 'playing') {
+                currentTvPlayback.basePositionMs = curLive;
+                currentTvPlayback.resumedAt = 0;
+                currentTvPlayback.state = 'paused';
+                if (currentTvPlayback.uid && curLive > 0) {
+                  const prog = readProgress();
+                  prog[currentTvPlayback.uid] = { ...(prog[currentTvPlayback.uid] || {}), uid: currentTvPlayback.uid, positionMs: curLive, updatedAt: Date.now() };
+                  writeProgress(prog);
+                }
+              } else {
+                currentTvPlayback.basePositionMs = curLive;
+                currentTvPlayback.resumedAt = Date.now();
+                currentTvPlayback.state = 'playing';
+              }
+            }
+            return sendJson(res, 200, { ok: true, playback: getTvSnapshot() });
+          });
+        });
+      } catch (err) {
+        return sendJson(res, 400, { ok: false, error: err.message });
+      }
+    });
+    return;
+  }
+
   if (pathname === '/api/play-on-tv' && req.method === 'POST') {
     let body = '';
     req.on('data', chunk => { body += chunk; if (body.length > 1e6) req.destroy(); });
     req.on('end', () => {
       try {
-        const { streamPath, title, startMs } = JSON.parse(body || '{}');
+        const { streamPath, title, startMs, uid, seasonTitle } = JSON.parse(body || '{}');
         if (!streamPath) return sendJson(res, 400, { ok: false, error: 'Missing streamPath' });
         const lanIp = (getLocalIPs().find(i => i.address.startsWith('192.168.29.')) || getLocalIPs()[0])?.address || '127.0.0.1';
         const fullUrl = `http://${lanIp}:${PORT}${streamPath}`;
         const tvTarget = `${TV_IP}:5555`;
         const pos = Math.max(0, Number(startMs) || 0);
         execFile('adb', ['connect', tvTarget], () => {
-          const args = [
-            '-s', tvTarget, 'shell', 'am', 'start',
-            '-n', 'org.videolan.vlc/.gui.video.VideoPlayerActivity',
-            '-a', 'android.intent.action.VIEW',
-            '-d', fullUrl,
-            '-t', 'video/*',
-            '--el', 'position', String(pos)
-          ];
-          if (title) args.push('--es', 'title', String(title));
-          execFile('adb', args, (err, stdout, stderr) => {
+          const shQuote = (s) => `'${String(s).replace(/'/g, "'\\''")}'`;
+          const cmd =
+            `am start -n org.videolan.vlc/.gui.video.VideoPlayerActivity` +
+            ` -a android.intent.action.VIEW` +
+            ` -d ${shQuote(fullUrl)}` +
+            ` -t 'video/*'` +
+            ` --el position ${pos}` +
+            (title ? ` --es title ${shQuote(title)}` : '');
+          execFile('adb', ['-s', tvTarget, 'shell', cmd], (err, stdout, stderr) => {
             if (err) return sendJson(res, 500, { ok: false, error: stderr || err.message });
-            return sendJson(res, 200, { ok: true, url: fullUrl, positionMs: pos });
+            currentTvPlayback = {
+              state: 'playing',
+              uid: uid || null,
+              title: title || 'Playing on TV',
+              seasonTitle: seasonTitle || '',
+              streamPath,
+              startedAt: Date.now(),
+              basePositionMs: pos,
+              resumedAt: Date.now()
+            };
+            return sendJson(res, 200, { ok: true, url: fullUrl, positionMs: pos, playback: getTvSnapshot() });
           });
         });
       } catch (err) {
@@ -341,6 +654,19 @@ const server = http.createServer((req, res) => {
   if (pathname.startsWith('/stream/')) {
     const parts = pathname.replace('/stream/', '').split('/');
     const seasonId = parts[0];
+    if (seasonId === 'pcvideo') {
+      const uid = parts[1];
+      let target = pcVideoPathMap.get(uid);
+      if (!target) {
+        buildCatalog(true);
+        target = pcVideoPathMap.get(uid);
+      }
+      if (!target || !fs.existsSync(target)) {
+        res.writeHead(404);
+        return res.end('Video not found');
+      }
+      return streamVideo(req, res, target);
+    }
     if (seasonId === 'myvideos') {
       const rel = parts.slice(1).join('/');
       const safeVideo = path.normalize(path.join(MY_VIDEOS_DIR, rel));
